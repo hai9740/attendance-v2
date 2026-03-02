@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>考勤系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; min-height: 100vh; }
+        
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; text-align: center; }
+        .header h1 { font-size: 20px; }
+        .header .user-info { font-size: 14px; opacity: 0.9; margin-top: 5px; }
+        .header .logout { font-size: 12px; opacity: 0.7; cursor: pointer; margin-top: 5px; }
+        
+        .container { padding: 15px; max-width: 800px; margin: 0 auto; }
+        
+        .card { background: white; border-radius: 12px; padding: 20px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 15px; color: #333; }
+        
+        .btn { padding: 12px 20px; background: #667eea; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; margin: 5px; }
+        .btn:hover { opacity: 0.9; }
+        .btn-success { background: #52c41a; }
+        .btn-danger { background: #ff4d4f; }
+        .btn-secondary { background: #999; }
+        
+        input, select { width: 100%; padding: 12px; border: 1px solid #e0e0e0; border-radius: 8px; font-size: 14px; margin-bottom: 10px; }
+        
+        .hidden { display: none !important; }
+        
+        .login-page { max-width: 400px; margin: 50px auto; }
+        
+        .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 15px; }
+        .calendar-header { text-align: center; font-weight: 600; padding: 10px; background: #f5f5f5; border-radius: 8px; }
+        .calendar-day { padding: 10px; text-align: center; border-radius: 8px; cursor: pointer; font-size: 14px; }
+        .calendar-day:hover { background: #f0f0f0; }
+        .calendar-day.today { background: #667eea; color: white; }
+        .calendar-day.selected { background: #52c41a; color: white; }
+        
+        .month-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .month-nav button { padding: 8px 15px; background: #667eea; color: white; border: none; border-radius: 6px; cursor: pointer; }
+        
+        .attendance-types { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .type-btn { padding: 15px; border: 2px solid #e0e0e0; border-radius: 10px; background: white; text-align: center; cursor: pointer; }
+        .type-btn.active { border-color: #667eea; background: #f0f3ff; color: #667eea; font-weight: 600; }
+        
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #f0f0f0; }
+        th { background: #f9f9f9; font-weight: 600; }
+        
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+        .badge-success { background: #e8f5e9; color: #2e7d32; }
+        .badge-danger { background: #ffebee; color: #c62828; }
+        
+        .admin-tabs { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .admin-tab { padding: 10px 15px; background: #f5f5f5; border-radius: 8px; cursor: pointer; font-size: 13px; }
+        .admin-tab.active { background: #667eea; color: white; }
+        
+        .user-list { max-height: 400px; overflow-y: auto; }
+        .user-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #f0f0f0; }
+        
+        .notice { background: #fff7e6; border: 1px solid #ffd591; padding: 15px; border-radius: 8px; margin-bottom: 15px; }
+        .notice-title { font-weight: 600; color: #d46b08; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <!-- 登录页 -->
+    <div id="loginPage" class="login-page">
+        <div class="card">
+            <h2 style="text-align:center;margin-bottom:20px;">考勤系统</h2>
+            <input type="text" id="loginName" placeholder="请输入姓名">
+            <input type="password" id="loginPassword" placeholder="密码（首次登录可任意设置）">
+            <button class="btn" style="width:100%" onclick="login()">登录 / 注册</button>
+            <p style="text-align:center;margin-top:15px;color:#666;font-size:13px;">
+                首次登录即自动注册<br>管理员: admin / admin123
+            </p>
+        </div>
+    </div>
+
+    <!-- 主页面 -->
+    <div id="mainPage" class="hidden">
+        <div class="header">
+            <h1>📅 考勤系统</h1>
+            <div class="user-info">
+                <span id="currentUserName"></span> 
+                <span id="userRole" style="background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:4px;"></span>
+            </div>
+            <div class="logout" onclick="logout()">退出登录</div>
+        </div>
+        
+        <div class="container">
+            <div class="notice">
+                <div class="notice-title">💡 提示</div>
+                当前为演示版本，数据存储在浏览器本地。如需多用户共享数据，请联系管理员配置云端数据库。
+            </div>
+            
+            <!-- 普通用户视图 -->
+            <div id="userView">
+                <div class="card">
+                    <div class="card-title">📅 选择日期打卡</div>
+                    <div class="month-nav">
+                        <button onclick="changeMonth(-1)">◀</button>
+                        <span id="currentMonth"></span>
+                        <button onclick="changeMonth(1)">▶</button>
+                    </div>
+                    <div class="calendar" id="calendar"></div>
+                </div>
+                
+                <div class="card hidden" id="checkinCard">
+                    <div class="card-title">👋 打卡 - <span id="selectedDate"></span></div>
+                    <div class="attendance-types" id="typeContainer"></div>
+                    <button class="btn btn-success" style="width:100%;margin:10px 0 0 0;" onclick="submitAttendance()">提交考勤</button>
+                    <div id="todayStatus"></div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-title">📊 我的考勤记录</div>
+                    <div id="myRecords"></div>
+                </div>
+            </div>
+            
+            <!-- 管理员视图 -->
+            <div id="adminView" class="hidden">
+                <div class="admin-tabs">
+                    <div class="admin-tab active" onclick="switchAdminTab('users')">人员</div>
+                    <div class="admin-tab" onclick="switchAdminTab('types')">类型</div>
+                    <div class="admin-tab" onclick="switchAdminTab('groups')">分组</div>
+                    <div class="admin-tab" onclick="switchAdminTab('records')">记录</div>
+                </div>
+                
+                <!-- 人员管理 -->
+                <div id="tab-users" class="admin-panel">
+                    <div class="card">
+                        <div class="card-title">👥 考勤人员</div>
+                        <button class="btn" style="margin:10px 0" onclick="generateAllAccounts()">🔄 一键生成17人账号</button>
+                        <div class="user-list" id="userList"></div>
+                    </div>
+                </div>
+                
+                <!-- 考勤类型 -->
+                <div id="tab-types" class="admin-panel hidden">
+                    <div class="card">
+                        <div class="card-title">⚙️ 考勤类型</div>
+                        <div style="display:flex;gap:10px;margin-bottom:15px;">
+                            <input type="text" id="newTypeName" placeholder="类型名称" style="flex:1;margin:0;">
+                            <input type="text" id="newTypeIcon" placeholder="图标" style="width:60px;margin:0;">
+                            <button class="btn" onclick="addType()">添加</button>
+                        </div>
+                        <div id="typeList"></div>
+                    </div>
+                </div>
+                
+                <!-- 分组管理 -->
+                <div id="tab-groups" class="admin-panel hidden">
+                    <div class="card">
+                        <div class="card-title">📂 分组管理</div>
+                        <div style="display:flex;gap:10px;margin-bottom:15px;">
+                            <input type="text" id="newGroupName" placeholder="分组名称" style="flex:1;margin:0;">
+                            <button class="btn" onclick="addGroup()">添加</button>
+                        </div>
+                        <div id="groupList"></div>
+                    </div>
+                </div>
+                
+                <!-- 考勤记录 -->
+                <div id="tab-records" class="admin-panel hidden">
+                    <div class="card">
+                        <div class="card-title">📋 考勤记录</div>
+                        <select id="recordFilterUser" onchange="loadRecords()" style="margin-bottom:10px;">
+                            <option value="">全部人员</option>
+                        </select>
+                        <select id="recordFilterMonth" onchange="loadRecords()" style="margin-bottom:10px;">
+                        </select>
+                        <div style="overflow-x:auto">
+                            <table id="recordsTable">
+                                <thead>
+                                    <tr><th>日期</th><th>姓名</th><th>类型</th><th>时间</th></tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 数据存储键
+        const DB_USERS = 'attendance_users';
+        const DB_TYPES = 'attendance_types';
+        const DB_GROUPS = 'attendance_groups';
+        const DB_RECORDS = 'attendance_records';
+        const CURRENT_USER_KEY = 'attendance_current_user';
+        
+        // 默认考勤类型
+        const DEFAULT_TYPES = [
+            { id: 1, name: '上班打卡', icon: '🏢' },
+            { id: 2, name: '下班打卡', icon: '🏠' },
+            { id: 3, name: '请假', icon: '📝' },
+            { id: 4, name: '加班', icon: '🌙' }
+        ];
+        
+        // 17人名单
+        const DEFAULT_STAFF = ['李雄瑞', '张正松', '杨正文', '段金飞', '杨繁', '袁明正', '杨贵华', '张波', '李鹏', '李文娟', '孙先必', '钱松', '温明洪', '耿佳祎', '姜爱萍', '蒋正华', '蒋发俊'];
+        
+        // 全局变量
+        let currentUser = null;
+        let currentMonth = new Date();
+        let selectedDate = null;
+        let selectedType = '';
+        
+        // 初始化数据
+        function initData() {
+            if (!localStorage.getItem(DB_TYPES)) {
+                localStorage.setItem(DB_TYPES, JSON.stringify(DEFAULT_TYPES));
+            }
+            if (!localStorage.getItem(DB_GROUPS)) {
+                localStorage.setItem(DB_GROUPS, JSON.stringify([]));
+            }
+            if (!localStorage.getItem(DB_USERS)) {
+                // 添加管理员
+                const admin = { id: 1, name: 'admin', password: 'admin123', role: 'admin', group_id: null };
+                localStorage.setItem(DB_USERS, JSON.stringify([admin]));
+            }
+            if (!localStorage.getItem(DB_RECORDS)) {
+                localStorage.setItem(DB_RECORDS, JSON.stringify([]));
+            }
+        }
+        
+        function getUsers() {
+            return JSON.parse(localStorage.getItem(DB_USERS) || '[]');
+        }
+        
+        function saveUsers(users) {
+            localStorage.setItem(DB_USERS, JSON.stringify(users));
+        }
+        
+        function getTypes() {
+            return JSON.parse(localStorage.getItem(DB_TYPES) || '[]');
+        }
+        
+        function saveTypes(types) {
+            localStorage.setItem(DB_TYPES, JSON.stringify(types));
+        }
+        
+        function getGroups() {
+            return JSON.parse(localStorage.getItem(DB_GROUPS) || '[]');
+        }
+        
+        function saveGroups(groups) {
+            localStorage.setItem(DB_GROUPS, JSON.stringify(groups));
+        }
+        
+        function getRecords() {
+            return JSON.parse(localStorage.getItem(DB_RECORDS) || '[]');
+        }
+        
+        function saveRecords(records) {
+            localStorage.setItem(DB_RECORDS, JSON.stringify(records));
+        }
+        
+        // 认证
+        function login() {
+            const name = document.getElementById('loginName').value.trim();
+            const password = document.getElementById('loginPassword').trim();
+            
+            if (!name || !password) {
+                alert('请输入姓名和密码');
+                return;
+            }
+            
+            const users = getUsers();
+            let user = users.find(u => u.name === name);
+            
+            if (user) {
+                if (user.password !== password) {
+                    alert('密码错误');
+                    return;
+                }
+            } else {
+                // 注册
+                user = {
+                    id: Date.now(),
+                    name: name,
+                    password: password,
+                    role: 'user',
+                    group_id: null
+                };
+                users.push(user);
+                saveUsers(users);
+            }
+            
+            currentUser = user;
+            localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
+            showMainPage();
+        }
+        
+        function logout() {
+            localStorage.removeItem(CURRENT_USER_KEY);
+            currentUser = null;
+            location.reload();
+        }
+        
+        function checkLogin() {
+            const saved = localStorage.getItem(CURRENT_USER_KEY);
+            if (saved) {
+                currentUser = JSON.parse(saved);
+                showMainPage();
+            }
+        }
+        
+        function showMainPage() {
+            document.getElementById('loginPage').classList.add('hidden');
+            document.getElementById('mainPage').classList.remove('hidden');
+            document.getElementById('currentUserName').textContent = currentUser.name;
+            document.getElementById('userRole').textContent = currentUser.role === 'admin' ? '管理员' : '员工';
+            
+            if (currentUser.role === 'admin') {
+                document.getElementById('adminView').classList.remove('hidden');
+                document.getElementById('userView').classList.add('hidden');
+                loadAdminData();
+            } else {
+                document.getElementById('userView').classList.remove('hidden');
+                document.getElementById('adminView').classList.add('hidden');
+                loadUserData();
+            }
+        }
+        
+        // 日历
+        function renderCalendar() {
+            const year = currentMonth.getFullYear();
+            const month = currentMonth.getMonth();
+            document.getElementById('currentMonth').textContent = `${year}年${month + 1}月`;
+            
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const today = new Date();
+            
+            let html = ['日', '一', '二', '三', '四', '五', '六']
+                .map(d => `<div class="calendar-header">${d}</div>`).join('');
+            
+            for (let i = 0; i < firstDay; i++) html += '<div></div>';
+            
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+                const isToday = year === today.getFullYear() && month === today.getMonth() && day === today.getDate();
+                const isSelected = selectedDate === dateStr;
+                
+                let cls = 'calendar-day';
+                if (isToday) cls += ' today';
+                if (isSelected) cls += ' selected';
+                
+                html += `<div class="${cls}" onclick="selectDate('${dateStr}')">${day}</div>`;
+            }
+            
+            document.getElementById('calendar').innerHTML = html;
+        }
+        
+        function changeMonth(delta) {
+            currentMonth.setMonth(currentMonth.getMonth() + delta);
+            renderCalendar();
+        }
+        
+        function selectDate(dateStr) {
+            selectedDate = dateStr;
+            document.getElementById('selectedDate').textContent = dateStr;
+            document.getElementById('checkinCard').classList.remove('hidden');
+            renderCalendar();
+            loadAttendanceTypes();
+            
+            // 检查是否已打卡
+            const records = getRecords().filter(r => r.user_id === currentUser.id && r.date === dateStr);
+            const types = getTypes();
+            const statusDiv = document.getElementById('todayStatus');
+            
+            if (records.length > 0) {
+                const typeNames = records.map(r => {
+                    const t = types.find(t => t.id === r.type_id);
+                    return t ? t.icon + t.name : '';
+                }).join(', ');
+                statusDiv.innerHTML = `<div style="margin-top:15px;padding:10px;background:#f6ffed;border-radius:8px;color:#52c41a;">✅ 已打卡: ${typeNames}</div>`;
+            } else {
+                statusDiv.innerHTML = '';
+            }
+        }
+        
+        function loadAttendanceTypes() {
+            const types = getTypes();
+            const container = document.getElementById('typeContainer');
+            container.innerHTML = types.map(t => `
+                <div class="type-btn" data-type="${t.name}" onclick="selectType('${t.name}', ${t.id}, this)">
+                    ${t.icon} ${t.name}
+                </div>
+            `).join('');
+        }
+        
+        function selectType(type, typeId, btn) {
+            selectedType = type;
+            selectedTypeId = typeId;
+            document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+        }
+        
+        let selectedTypeId = null;
+        
+        function submitAttendance() {
+            if (!selectedDate || !selectedTypeId) {
+                alert('请选择日期和考勤类型');
+                return;
+            }
+            
+            const records = getRecords();
+            records.push({
+                id: Date.now(),
+                user_id: currentUser.id,
+                date: selectedDate,
+                type_id: selectedTypeId,
+                time: new Date().toLocaleTimeString('zh-CN')
+            });
+            saveRecords(records);
+            
+            alert('✅ 打卡成功！');
+            selectDate(selectedDate);
+        }
+        
+        // 用户数据
+        function loadUserData() {
+            renderCalendar();
+            loadMyRecords();
+        }
+        
+        function loadMyRecords() {
+            const records = getRecords().filter(r => r.user_id === currentUser.id);
+            const types = getTypes();
+            const users = getUsers();
+            
+            const container = document.getElementById('myRecords');
+            if (records.length === 0) {
+                container.innerHTML = '<div style="text-align:center;color:#999;padding:20px;">暂无记录</div>';
+                return;
+            }
+            
+            const sorted = records.sort((a,b) => b.date.localeCompare(a.date)).slice(0, 30);
+            container.innerHTML = sorted.map(r => {
+                const t = types.find(t => t.id === r.type_id);
+                return `<div style="display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #f0f0f0;">
+                    <span>${r.date}</span>
+                    <span class="badge badge-success">${t ? t.icon + t.name : ''}</span>
+                    <span style="color:#999">${r.time}</span>
+                </div>`;
+            }).join('');
+        }
+        
+        // 管理员
+        function loadAdminData() {
+            loadUsers();
+            loadTypes();
+            loadGroups();
+            loadRecordsFilter();
+            loadRecords();
+        }
+        
+        function switchAdminTab(tab) {
+            document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            document.querySelectorAll('.admin-panel').forEach(p => p.classList.add('hidden'));
+            document.getElementById('tab-' + tab).classList.remove('hidden');
+        }
+        
+        function loadUsers() {
+            const users = getUsers();
+            const groups = getGroups();
+            
+            const container = document.getElementById('userList');
+            container.innerHTML = users.map(u => {
+                const group = groups.find(g => g.id === u.group_id);
+                return `<div class="user-item">
+                    <div>
+                        <strong>${u.name}</strong>
+                        <span class="badge ${u.role === 'admin' ? 'badge-danger' : 'badge-success'}">${u.role === 'admin' ? '管理员' : '员工'}</span>
+                        ${group ? `<span style="color:#666">| ${group.name}</span>` : ''}
+                    </div>
+                    ${u.role !== 'admin' ? `<button class="btn btn-danger" style="padding:5px 10px;font-size:12px;" onclick="deleteUser(${u.id})">删除</button>` : ''}
+                </div>`;
+            }).join('');
+            
+            const filter = document.getElementById('recordFilterUser');
+            filter.innerHTML = '<option value="">全部人员</option>' + users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+        }
+        
+        function loadTypes() {
+            const types = getTypes();
+            const container = document.getElementById('typeList');
+            container.innerHTML = types.map(t => `
+                <div class="user-item">
+                    <span>${t.icon} ${t.name}</span>
+                    <button class="btn btn-danger" style="padding:5px 10px;font-size:12px;" onclick="deleteType(${t.id})">删除</button>
+                </div>
+            `).join('');
+        }
+        
+        function loadGroups() {
+            const groups = getGroups();
+            const container = document.getElementById('groupList');
+            container.innerHTML = groups.length === 0 ? '<div style="color:#999;text-align:center;padding:20px;">暂无分组</div>' : 
+                groups.map(g => `<div class="user-item">
+                    <span>📂 ${g.name}</span>
+                    <button class="btn btn-danger" style="padding:5px 10px;font-size:12px;" onclick="deleteGroup(${g.id})">删除</button>
+                </div>`).join('');
+        }
+        
+        function loadRecordsFilter() {
+            const monthSelect = document.getElementById('recordFilterMonth');
+            const months = [];
+            const now = new Date();
+            for (let i = 0; i < 12; i++) {
+                const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}`);
+            }
+            monthSelect.innerHTML = months.map(m => `<option value="${m}">${m}</option>`).join('');
+        }
+        
+        function loadRecords() {
+            const userId = document.getElementById('recordFilterUser').value;
+            const month = document.getElementById('recordFilterMonth').value;
+            
+            let records = getRecords();
+            const users = getUsers();
+            const types = getTypes();
+            
+            records = records.filter(r => r.date.startsWith(month));
+            if (userId) records = records.filter(r => r.user_id == userId);
+            
+            records.sort((a,b) => b.date.localeCompare(a.date));
+            
+            const tbody = document.querySelector('#recordsTable tbody');
+            if (records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#999">暂无记录</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = records.map(r => {
+                const u = users.find(u => u.id === r.user_id);
+                const t = types.find(t => t.id === r.type_id);
+                return `<tr><td>${r.date}</td><td>${u ? u.name : '-'}</td><td>${t ? t.icon + t.name : '-'}</td><td>${r.time}</td></tr>`;
+            }).join('');
+        }
+        
+        // 管理操作
+        function generateAllAccounts() {
+            const users = getUsers();
+            const existingNames = users.map(u => u.name);
+            const newUsers = DEFAULT_STAFF.filter(name => !existingNames.includes(name));
+            
+            if (newUsers.length === 0) {
+                alert('所有账号已存在！');
+                return;
+            }
+            
+            let maxId = Math.max(...users.map(u => u.id), 0);
+            newUsers.forEach(name => {
+                users.push({
+                    id: ++maxId,
+                    name: name,
+                    password: '123456',
+                    role: 'user',
+                    group_id: null
+                });
+            });
+            
+            saveUsers(users);
+            alert(`✅ 成功生成 ${newUsers.length} 个账号！\n密码默认为: 123456`);
+            loadUsers();
+        }
+        
+        function addType() {
+            const name = document.getElementById('newTypeName').value.trim();
+            const icon = document.getElementById('newTypeIcon').value.trim() || '✅';
+            
+            if (!name) { alert('请输入类型名称'); return; }
+            
+            const types = getTypes();
+            types.push({ id: Date.now(), name, icon });
+            saveTypes(types);
+            
+            document.getElementById('newTypeName').value = '';
+            document.getElementById('newTypeIcon').value = '';
+            loadTypes();
+        }
+        
+        function deleteType(id) {
+            if (!confirm('确定删除？')); {
+                const types = getTypes().filter(t => t.id !== id);
+                saveTypes(types);
+                loadTypes();
+            }
+        }
+        
+        function addGroup() {
+            const name = document.getElementById('newGroupName').value.trim();
+            if (!name) { alert('请输入分组名称'); return; }
+            
+            const groups = getGroups();
+            groups.push({ id: Date.now(), name });
+            saveGroups(groups);
+            
+            document.getElementById('newGroupName').value = '';
+            loadGroups();
+        }
+        
+        function deleteGroup(id) {
+            if (!confirm('确定删除？')) return;
+            const groups = getGroups().filter(g => g.id !== id);
+            saveGroups(groups);
+            loadGroups();
+        }
+        
+        function deleteUser(id) {
+            if (!confirm('确定删除该用户？')) return;
+            const users = getUsers().filter(u => u.id !== id);
+            saveUsers(users);
+            loadUsers();
+        }
+        
+        // 启动
+        initData();
+        checkLogin();
+    </script>
+</body>
+</html>
